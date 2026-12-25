@@ -1,17 +1,17 @@
-# Maps to Devices-Shared-Curriculum-Design.
+# Maps to Endpoints-Pooled-Teaching-Science.
 #
 # managed_uninstalls here becomes an exclusion target: this group opts out of a
-# profile it would otherwise inherit from Devices-Shared. An exclusion is only
+# profile it would otherwise inherit from Endpoints-Pooled. An exclusion is only
 # meaningful when its group is a strict descendant of a group the profile
 # actually reaches -- anything else is inert and gets logged, not sent.
 managed_installs:
-- ExampleDesignSuite
+- ExampleScienceSuite
 
 managed_uninstalls:
-- SharedSoftwareUpdate
+- PooledUpdateDeferral
 
 managed_profiles:
-- DesignLabPrefs
+- ScienceLabPrefs
 
 managed_apps:
 - Keynote

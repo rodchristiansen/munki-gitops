@@ -22,13 +22,13 @@ only then let it write.
 
 ## Why the addressing works
 
-A manifest lives at `manifests/Assigned/Staff/IT.yaml`. That path is
+A manifest lives at `manifests/Issued/Office/Systems.yaml`. That path is
 `usage / catalog / area` — three of the twelve inventory columns. The same
-columns built `Devices-Assigned-Staff-IT` in the enrollment layer, which
+columns built `Endpoints-Issued-Office-Systems` in the enrollment layer, which
 already exists and already contains the right machines.
 
 ```
-manifests/Assigned/Staff/IT.yaml   ←→   Devices-Assigned-Staff-IT
+manifests/Issued/Office/Systems.yaml   ←→   Endpoints-Issued-Office-Systems
 ```
 
 A manifest path and a group name are the same address written twice, so this
@@ -41,7 +41,7 @@ shared address space is.
 
 | Path | What it is |
 |---|---|
-| `manifests/` | The sample manifest tree. A path is an address: `manifests/Assigned/Staff/IT.yaml` is the group `Devices-Assigned-Staff-IT`. |
+| `manifests/` | The sample manifest tree. A path is an address: `manifests/Issued/Office/Systems.yaml` is the group `Endpoints-Issued-Office-Systems`. |
 | `profiles/` | Profile definitions the manifests name, including `profiles/Apps/` mobileconfigs. |
 | `checks/profile_invariants.py` | The Munki-only check: every profile and managed app declares a cumulative prefix of Development, Testing, Staging, Production, and every payload's `PayloadVersion` is the integer 1. |
 | `pipelines/azure/intune-mgmt.yml` | Azure Pipelines caller for the intune-gitops stages template. |

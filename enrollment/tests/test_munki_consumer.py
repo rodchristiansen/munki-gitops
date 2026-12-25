@@ -15,7 +15,7 @@ import consumers.munki as munki
 from consumers import registry
 
 HEADER = ",".join(munki.EXPECTED_HEADER)
-ROW = "SAMPLEMAC001,Staff,IT,B1101,A001,Assigned,Active,Allocated,alex,Macintosh,STAFF-IT-001,"
+ROW = "SAMPLEMAC001,Office,Systems,114,A001,Issued,Active,Allocated,alex,macOS,OFFICE-SYS-001,"
 
 
 class Publish(unittest.TestCase):

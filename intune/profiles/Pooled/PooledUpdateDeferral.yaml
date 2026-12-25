@@ -5,7 +5,7 @@
 # diffs, reviews and deploys like everything else in the repo.
 #
 # Assignments are group NAMES; the pipeline resolves them to ids at deploy time.
-displayName: "Software Update - Shared"
+displayName: "Software Update - Pooled"
 description: "Deferred update enforcement for shared and lab Macs. Excludes kiosks."
 platform: macOS
 technologies: "mdm,appleRemoteManagement"
@@ -15,9 +15,9 @@ roleScopeTagIds:
 
 assignments:
   include:
-    - Devices-Shared
+    - Endpoints-Pooled
   exclude:
-    - Devices-Shared-Kiosk
+    - Endpoints-Pooled-Signage
 
 settingsCatalog:
   - id: softwareupdate_softwareupdate
@@ -35,11 +35,11 @@ settingsCatalog:
       - id: softwareupdate_deferrals
         kind: group
         children:
-          # Hold major OS upgrades back 90 days after release (range 1-90)
+          # Hold major OS upgrades back 60 days after release (range 1-90)
           - id: softwareupdate_deferrals_majorperiodindays
             kind: integer
-            value: 90
-          # Hold minor OS updates back 30 days after release (range 1-90)
+            value: 60
+          # Hold minor OS updates back 14 days after release (range 1-90)
           - id: softwareupdate_deferrals_minorperiodindays
             kind: integer
-            value: 30
+            value: 14
