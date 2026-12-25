@@ -3,18 +3,18 @@
 # This is what actually runs, lifted nearly as-is and with tenant identifiers
 # replaced by placeholders. It is here for accuracy, not as the recommended
 # shape -- several thousand lines of Python inline in YAML is hard to test,
-# and the condition translator exists twice with a comment between the copies
-# saying "keep these in sync".
+# and the condition translator exists three times, kept in step by a comment
+# saying "keep them in sync".
 #
 # The readable version of the same logic is the shared engine in
 # windowsadmins/intune-gitops, called by ../azure/intune-mgmt.yml. Start there.
 # Come here when you want to see how it is really wired, or what a stage does
 # that the sample omits.
 #
-# Sanitized: service connection, variable group, storage account and container
-# names are placeholders; the VPP app table is trimmed to three generic
-# entries; the Teams webhook reads from the variable group rather than being
-# hardcoded.
+# Sanitized: service connection, variable group, storage account, container and
+# blob names are placeholders; the managed-app table is read from
+# pkgsinfo/apps/managed at run time; the Teams webhook reads from the variable
+# group rather than being hardcoded.
 #
 # ───────────────────────────────────────────────────────────────────────
 # ─── Graph API Entitlements ────────────────────────────────────────────
@@ -38,14 +38,11 @@ trigger:
 # its group-assigned profiles sit at notApplicable until the next native macOS
 # check-in (~8h+). This schedule runs the group-membership sync + a drift-aware
 # force-sync only (the push/assign stages are gated off via ReconcileOnly), so
-# newly-enrolled/migrated Macs converge on a bounded cadence instead of by luck.
-# PAUSED. This schedule ran harmlessly for months, but a later change altered
-# what a run does: membership now converges fully with no cap on
-# removals. Until that behaviour is proven against real data, a timer that can
-# unassign config profiles from Macs every two hours is not something to leave
-# running. Re-enable once the group-sync test suite passes and the removal
-# forecast has been produced by the pipeline's own logic rather than an
-# approximation of it.
+# newly-enrolled Macs converge on a bounded cadence instead of by luck.
+# PAUSED. A scheduled run converges membership fully, removals included, so a
+# degraded inventory read on a timer could strip config profiles from Macs with
+# nobody watching. Re-enable once the group-sync tests pass and the removal
+# forecast comes from the pipeline's own logic rather than an approximation.
 # schedules:
 #   - cron: "0 */2 * * *"
 #     displayName: "Every 2h: reconcile group membership + force-sync drifted devices"
@@ -244,7 +241,7 @@ stages:
                 # gap, and new desktop models need zero maintenance. A bare
                 # identifier carries no form-factor signal, so the only case the
                 # prefix misses is a laptop currently reporting one; those are
-                # listed (form_factor: laptop) in provisioning/models.yaml, which
+                # listed (form_factor: laptop) in intune/models.yaml, which
                 # the maintainModelRegistry stage keeps current from Intune. That
                 # override file is the only thing read here.
                 def _is_model_identifier(m):
@@ -254,7 +251,7 @@ stages:
                     return bool(sep) and a.isdigit() and b.isdigit()
 
                 def _laptop_model_ids():
-                    path = "provisioning/models.yaml"
+                    path = "intune/models.yaml"
                     ids = set()
                     if not os.path.exists(path):
                         return ids
@@ -612,9 +609,9 @@ stages:
             name: setVars
 
 #------------------------------------------------------------------------------
-# STAGE 1b: Maintain the device-model registry (provisioning/models.yaml)
+# STAGE 1b: Maintain the device-model registry (intune/models.yaml)
 #------------------------------------------------------------------------------
-# Enumerates live macOS models from Intune, reconciles provisioning/models.yaml
+# Enumerates live macOS models from Intune, reconciles intune/models.yaml
 # (adds newly-seen models, classifies marketing names by prefix, defaults bare
 # MacXX,Y identifiers to desktop, preserves manual overrides, prunes models no
 # longer enrolled), commits the file when it changes, and posts a Teams alert
@@ -626,7 +623,7 @@ stages:
     dependsOn: []
     jobs:
       - job: modelRegistry
-        displayName: "Reconcile provisioning/models.yaml from Intune"
+        displayName: "Reconcile intune/models.yaml from Intune"
         steps:
           - checkout: self
             persistCredentials: true
@@ -655,8 +652,8 @@ stages:
             displayName: 'Reconcile model registry'
             env:
               GRAPH_TOKEN: $(GRAPH_TOKEN)
-              TEAMS_WEBHOOK_URL: $(TeamsWebhookUrl)
-              MUNKI_TEAMS_CHANNEL: $(MunkiTeamsChannel)
+              TEAMS_WEBHOOK_URL: $(TEAMS_WEBHOOK_URL)
+              MUNKI_TEAMS_CHANNEL: $(TEAMS_CHANNEL)
             inputs:
               scriptSource: 'inline'
               script: |
@@ -671,7 +668,7 @@ stages:
                 log = logging.getLogger(__name__)
 
                 GRAPH_BETA = "https://graph.microsoft.com/beta"
-                REGISTRY = "provisioning/models.yaml"
+                REGISTRY = "intune/models.yaml"
                 DESKTOP_PREFIXES = ("iMac", "Mac mini", "Mac Studio", "Mac Pro")
                 # AppleDB (api.appledb.dev) maps every Mac model identifier to its
                 # model class, so bare identifiers classify automatically and
@@ -768,7 +765,7 @@ stages:
                         for m, n in unresolved)
                     text = ("**Unrecognized Mac model identifiers in Intune**\n\n"
                             "These aren't in AppleDB yet, so they were defaulted to "
-                            "**desktop** in `provisioning/models.yaml`. They self-heal "
+                            "**desktop** in `intune/models.yaml`. They self-heal "
                             "automatically once AppleDB lists them (next run re-resolves). "
                             "If one is actually a **laptop** and you don't want to wait, "
                             "set `form_factor: laptop` and `classified_by: manual` -- that "
@@ -844,8 +841,8 @@ stages:
                 if __name__ == "__main__":
                     raise SystemExit(main())
           - script: |
-              if [ -n "$(git status --porcelain provisioning/models.yaml)" ]; then
-                git add provisioning/models.yaml
+              if [ -n "$(git status --porcelain intune/models.yaml)" ]; then
+                git add intune/models.yaml
                 git commit -m "Update device-model registry from Intune"
                 git push origin HEAD:main
                 echo "Registry updated and pushed."
@@ -890,7 +887,7 @@ stages:
             displayName: 'Upload .mobileconfig profiles to Intune'
             env:
               GRAPH_TOKEN: $(GRAPH_TOKEN)
-              CERT_P12_PASSWORD: $(DevApplicationCertPassword)
+              CERT_P12_PASSWORD: $(CERT_P12_PASSWORD)
             inputs:
               targetType: 'inline'
               script: |
@@ -1021,17 +1018,17 @@ stages:
                   rm -f "$sanitized_profile"
                   echo "Catalog availability: $catalogs_csv"
                   # Stable hash of *what we send* (displayName + payload), stamped into
-                  # the description as a [munki-sync-hash:...] marker. The existing-profile
+                  # the description as a [sync-hash:...] marker. The existing-profile
                   # branch below skips the PATCH when the remote marker already matches, so
                   # an unchanged .mobileconfig no longer bumps the Intune profile version and
-                  # re-delivers to every assigned Mac -- that needless reinstall churn was
-                  # dropping VPN shared-secret/keychain state mid-session. Mirrors the
-                  # cimian-sync-hash gate already in cimian-intune-mgmt.yml.
+                  # re-delivers to every assigned Mac -- a needless reinstall can
+                  # reset state the profile holds on the device. Mirrors the same
+                  # hash gate in the Windows pipeline.
                   localHash="$(printf '%s\n%s' "$displayName" "$payload_b64" | shasum -a 256 | cut -d' ' -f1)"
                   config_json="{
                   \"@odata.type\": \"#microsoft.graph.macOSCustomConfiguration\",
                   \"displayName\": \"$displayName\",
-                  \"description\": \"Managed in Munki DevOps. Deployed via Azure DevOps. [munki-sync-hash:$localHash]\",
+                  \"description\": \"Managed by gitops. Deployed by pipeline. [sync-hash:$localHash]\",
                   \"payloadName\": \"$displayName\",
                   \"payload\": \"$payload_b64\",
                   \"payloadFileName\": \"$(basename "$file")\",
@@ -1056,7 +1053,7 @@ stages:
                       curl -s -X GET \
                         -H "Authorization: Bearer $ACCESS_TOKEN" \
                         "https://graph.microsoft.com/v1.0/deviceManagement/deviceConfigurations/$existing_id?\$select=description" \
-                      | python3 -c 'import sys, json, re; d=(json.load(sys.stdin).get("description") or ""); m=re.search(r"\[munki-sync-hash:([0-9a-f]+)\]", d); print(m.group(1) if m else "")' 2>/dev/null || echo ""
+                      | python3 -c 'import sys, json, re; d=(json.load(sys.stdin).get("description") or ""); m=re.search(r"\[sync-hash:([0-9a-f]+)\]", d); print(m.group(1) if m else "")' 2>/dev/null || echo ""
                     )"
                     if [[ -n "$remote_hash" && "$remote_hash" == "$localHash" ]]; then
                       echo "Skipping PATCH (no change): $displayName ($existing_id) [hash=$localHash]"
@@ -1157,7 +1154,7 @@ stages:
                       stale_config_json="{
                         \"@odata.type\": \"#microsoft.graph.macOSCustomConfiguration\",
                         \"displayName\": \"$stale_display_name\",
-                        \"description\": \"STALE - Managed in Munki DevOps. No longer active in manifests.\"
+                        \"description\": \"STALE - Managed by gitops. No longer active in manifests.\"
                       }"
                       
                       stale_resp="$(
@@ -1352,7 +1349,7 @@ stages:
                         "include": sorted(include_names),
                         "exclude": sorted(exclude_names),
                     }, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:12]
-                    hash_tag = "[suhash:" + content_hash + "]"
+                    hash_tag = "[update-hash:" + content_hash + "]"
 
                     same_name = [p for p in existing_policies if p.get("name") == name]
                     managed = [p for p in same_name
@@ -1489,12 +1486,12 @@ stages:
           # sync straight out of this file and runs it against an in-memory Graph, so a
           # change that would strip the wrong platform, empty a group, or act on degraded
           # inventory fails here rather than against the live tenant.
-          - script: python3 tests/group_sync/test_sync.py
+          - script: python3 "$(GROUP_SYNC_TEST_SCRIPT)"
             displayName: "Test group membership sync"
           # And the mirror guard for the assignment side: a collapsed manifest parse
           # must not unassign a profile from every device. Extracted from this file
           # the same way, so it tests exactly what ships.
-          - script: python3 tests/assignment_guard/test_assignment_guard.py
+          - script: python3 "$(ASSIGNMENT_GUARD_TEST_SCRIPT)"
             displayName: "Test assignment floor guards"
           - task: AzureCLI@2
             displayName: 'Acquire Graph API Token & Download intune.csv'
@@ -1507,8 +1504,8 @@ stages:
                 echo "##vso[task.setvariable variable=GRAPH_TOKEN;issecret=true]$GRAPH_TOKEN"
                 az storage blob download \
                   --account-name $(INVENTORY_STORAGE_ACCOUNT) \
-                  --container-name inventory-data \
-                  --name production/intune.csv \
+                  --container-name $(INVENTORY_CONTAINER) \
+                  --name $(INVENTORY_BLOB_PATH) \
                   --file "$(Build.SourcesDirectory)/intune.csv" \
                   --auth-mode login
                 echo "##vso[task.setvariable variable=INTUNE_CSV_PATH]$(Build.SourcesDirectory)/intune.csv"
@@ -1914,7 +1911,7 @@ stages:
 
                 def build_waterfall_groups(row):
                     """
-                    Build the full waterfall group hierarchy for a device, matching enrollment-intune.
+                    Build the full waterfall group hierarchy for a device, matching the enrollment consumer.
                     Returns list: ["Endpoints-All", "Endpoints-{usage}", ..., "Endpoints-{usage}-{catalog}-{area}-{location}"]
                     """
                     usage = row.get("usage", "").strip().replace(" ", "")
@@ -2072,7 +2069,7 @@ stages:
                     """
                     Targeted serial sync: for each serial, look up its group from computers.csv
                     and fetch a fresh object_id from Graph API, then add to the correct group.
-                    Additive only — does not remove members (full enrollment-intune handles cleanup).
+                    Additive only — does not remove members (the full enrollment consumer handles cleanup).
                     """
                     serials = [s.strip() for s in target_serials_raw.split(",") if s.strip()]
                     if not serials:
@@ -2123,7 +2120,7 @@ stages:
                 def run_targeted_manifest_sync(graph, changed_paths):
                     """
                     Targeted manifest sync: fetches fresh object_ids from Graph API using
-                    computers.csv serials. Follows the enrollment-intune waterfall pattern,
+                    computers.csv serials. Follows the enrollment consumer's waterfall pattern,
                     adding each device to ALL hierarchical groups.
                     """
                     target_groups = {}
@@ -2397,7 +2394,7 @@ stages:
                 # that devices flow through as they are (re)provisioned or retired. Their per-group
                 # shrink is normal, not a degraded-inventory signature, so the per-group guard is
                 # relaxed for them and their removals don't count toward the systemic whole-run guard.
-                # This is what lets the scheduled reconcile run unattended through lease-end batches.
+                # This is what lets the scheduled reconcile run unattended through bulk retirements.
                 HIGH_CHURN_GROUPS = {
                     "Endpoints-Pooled-Intake",
                     "Endpoints-Pooled-Intake-Unplaced",
@@ -2449,7 +2446,7 @@ stages:
                 def ensure_manifest_groups_exist(graph):
                     """Pre-create an EMPTY Entra group for every manifest-declared room, so the
                     assignment stage can always resolve its target group -- including rooms
-                    whose devices have not migrated to Intune yet (no members -> membership sync
+                    with no enrolled devices yet (no members -> membership sync
                     never creates the group -> assignment aborts the whole run rather than
                     unassign live policy). Additive only: never edits or removes a group and
                     never touches membership. Best-effort -- a failure here must not abort the
@@ -2493,7 +2490,7 @@ stages:
                     graph = GraphClient(token)
 
                     # Ensure every manifest-declared room group exists (empty is fine) before the
-                    # membership diff or the downstream assignment stage runs, so a not-yet-migrated
+                    # membership diff or the downstream assignment stage runs, so a still-empty
                     # room never makes assignment abort the whole run. Additive and best-effort.
                     # Opt-in via env (like WHATIF / ALLOW_LARGE_SHRINK) so the hermetic sync tests
                     # that drive main() directly are unaffected; the pipeline sets it true.
@@ -2634,16 +2631,16 @@ stages:
                             break
                     return list(serials)
 
-                PROFILES_YAML = "provisioning/profiles.yaml"
+                PROFILES_YAML = "protected-profiles.yaml"
 
                 def load_critical_profiles_by_section():
-                    """Parse provisioning/profiles.yaml -> {'All':set,'Issued':set,'Pooled':set}
+                    """Parse protected-profiles.yaml -> {'All':set,'Issued':set,'Pooled':set}
                     of Intune display names (last dot-component of each PayloadIdentifier).
                     Hand-parsed to avoid a PyYAML dependency in this step."""
                     sections = {"All": set(), "Issued": set(), "Pooled": set()}
                     cur = None
                     if not os.path.exists(PROFILES_YAML):
-                        log.warning("profiles.yaml not found at %s; drift sweep disabled.", PROFILES_YAML)
+                        log.warning("protected-profiles.yaml not found at %s; drift sweep disabled.", PROFILES_YAML)
                         return sections
                     with open(PROFILES_YAML) as f:
                         for raw in f:
@@ -2665,8 +2662,8 @@ stages:
                     group-assigned profiles stuck at notApplicable until a check-in:
                       (a) recently enrolled/wiped (enrolledDateTime within RECENT_ENROLL_DAYS)
                           -- swept wholesale, since a fresh device sits at notApplicable across
-                          MANY profiles, not just profiles.yaml ones (e.g. XCredsPrefs); and
-                      (b) any older device where an expected profiles.yaml profile (All always;
+                          MANY profiles, not just protected-profiles.yaml ones (e.g. PooledLoginWindow); and
+                      (b) any older device where an expected protected-profiles.yaml profile (All always;
                           Issued/Pooled by computers.csv usage) is notApplicable -- catches a
                           new critical assignment landing on the existing fleet.
                     Bounded by MAX_SYNC."""
@@ -2700,7 +2697,7 @@ stages:
                         serial = d.get("serialNumber", "").strip().upper()
                         label = d.get("deviceName") or serial or did
                         # (a) recently enrolled/wiped: sweep wholesale (catches any stuck
-                        # profile, including non-profiles.yaml ones like XCredsPrefs).
+                        # profile, including non-profiles.yaml ones like PooledLoginWindow).
                         if d.get("enrolledDateTime", "") >= cutoff:
                             drifted[label] = did
                             if len(drifted) >= MAX_SYNC:
@@ -2835,10 +2832,10 @@ stages:
                 # to Intune Assignment Filters by this pipeline. Filters are created
                 # on demand, named "Munki: <condition>", and reused across runs.
                 # Conditions that can't be translated (e.g. arch, serial_number,
-                # enrolled_area/room, catalogs) are logged + the profile assignment
+                # custom facts, catalogs) are logged + the profile assignment
                 # for that block is skipped. The non-profile managed_installs /
                 # managed_uninstalls in those conditionals remain authoritative for
-                # Munki/MicroMDM-managed devices.
+                # Munki-managed devices.
                 #
                 # Supported predicates:
                 #   hostname == / != / CONTAINS / BEGINSWITH / ENDSWITH "string"
@@ -2933,7 +2930,7 @@ stages:
                 # gap, and new desktop models need zero maintenance. A bare
                 # identifier carries no form-factor signal, so the only case the
                 # prefix misses is a laptop currently reporting one; those are
-                # listed (form_factor: laptop) in provisioning/models.yaml, which
+                # listed (form_factor: laptop) in intune/models.yaml, which
                 # the maintainModelRegistry stage keeps current from Intune. That
                 # override file is the only thing read here.
                 def _is_model_identifier(m):
@@ -2943,7 +2940,7 @@ stages:
                     return bool(sep) and a.isdigit() and b.isdigit()
 
                 def _laptop_model_ids():
-                    path = "provisioning/models.yaml"
+                    path = "intune/models.yaml"
                     ids = set()
                     if not os.path.exists(path):
                         return ids
@@ -3064,7 +3061,7 @@ stages:
                         r.raise_for_status()
                         data = r.json().get("value", [])
                         if not data:
-                            if group_name == "Endpoints-ManagementPrefs":
+                            if group_name == "Endpoints-BaselinePrefs":
                                 fallback = "Endpoints-All"
                                 logging.warning(f"Group '{group_name}' not found; falling back to '{fallback}'.")
                                 return self.get_group_id(fallback)
@@ -3194,8 +3191,8 @@ stages:
                     excl = []
                     yaml_files = glob.glob(f"{root_path}/**/*.yaml", recursive=True)
                     excluded = {
-                        "deployment/manifests/Pooled/Teaching/Apps.yaml",
-                        "deployment/manifests/Pooled/Teaching/Classroom.yaml",
+                        "deployment/manifests/Pooled/Teaching/Software.yaml",
+                        "deployment/manifests/Pooled/Teaching/Lab.yaml",
                     }
                     for fp in yaml_files:
                         normalized_path = fp.replace("\\", "/")
@@ -3245,18 +3242,18 @@ stages:
                 def load_critical_display_names():
                     """
                     Return the set of profile display names (last dot-separated
-                    component of each identifier) that munki-bootstrap-mgmt.yml
+                    component of each identifier) that the bootstrap pipeline
                     manages and this pipeline must never touch with its group assignment logic.
-                    Source of truth: provisioning/profiles.yaml -- the All, Issued
-                    and Pooled sections. munki-bootstrap-mgmt.yml applies the Intune assignments for
+                    Source of truth: protected-profiles.yaml -- the All, Issued
+                    and Pooled sections. The bootstrap pipeline applies the Intune assignments for
                     these (All Devices, optionally with an enrollmentProfileName
                     filter); skipping them here leaves those assignments intact even
                     when the profile is also referenced by a manifest's managed_profiles.
                     """
                     critical = set()
-                    path = "provisioning/profiles.yaml"
+                    path = "protected-profiles.yaml"
                     if not os.path.exists(path):
-                        logging.warning(f"profiles.yaml not found at {path}; no profiles will be protected.")
+                        logging.warning(f"protected-profiles.yaml not found at {path}; no profiles will be protected.")
                         return critical
                     with open(path) as f:
                         data = yaml.safe_load(f) or {}
@@ -3264,7 +3261,7 @@ stages:
                         for identifier in data.get(section) or []:
                             if isinstance(identifier, str) and identifier.strip():
                                 critical.add(identifier.strip().rsplit('.', 1)[-1])
-                    logging.info(f"munki-bootstrap-mgmt-managed profiles skipped by this pipeline: {sorted(critical)}")
+                    logging.info(f"Bootstrap-pipeline profiles skipped by this pipeline: {sorted(critical)}")
                     return critical
 
                 def compute_scoped_groups():
@@ -3752,7 +3749,7 @@ stages:
                         r.raise_for_status()
                         data = r.json().get("value", [])
                         if not data:
-                            if group_name == "Endpoints-ManagementPrefs":
+                            if group_name == "Endpoints-BaselinePrefs":
                                 fallback = "Endpoints-All"
                                 logging.warning(f"Group '{group_name}' not found; falling back to '{fallback}'.")
                                 return self.get_group_id(fallback)
@@ -4176,7 +4173,7 @@ stages:
             displayName: "Upsert, assign & reconcile macOS shell scripts"
             env:
               GRAPH_TOKEN: $(GRAPH_TOKEN)
-              LOCAL_ADMIN_PASSWORD: $(LocalAdminPassword)
+              LOCAL_ADMIN_PASSWORD: $(LOCAL_ADMIN_PASSWORD)
               APPLY_MANAGED_EXCLUSIONS: ${{ parameters.applyManagedExclusions }}
             inputs:
               scriptSource: 'inline'
@@ -4198,10 +4195,10 @@ stages:
                 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
                 GRAPH_BETA = "https://graph.microsoft.com/beta"
 
-                # Enrolment-time shell scripts owned by munki-bootstrap-mgmt.yml. The reconcile
+                # Enrolment-time shell scripts owned by the bootstrap pipeline. The reconcile
                 # below must never delete or clobber these, even though they live in Intune
                 # as deviceShellScripts alongside the ones this pipeline manages.
-                PROVISIONING_ALLOWLIST = {"BootstrapMate Installer", "InstallCompanyPortal"}
+                PROVISIONING_ALLOWLIST = {"InstallBootstrapAgent", "InstallCompanyPortal"}
 
 
                 # --- Condition translation (mirrors the managed_profiles stage) -------------
@@ -4287,7 +4284,7 @@ stages:
                 # gap, and new desktop models need zero maintenance. A bare
                 # identifier carries no form-factor signal, so the only case the
                 # prefix misses is a laptop currently reporting one; those are
-                # listed (form_factor: laptop) in provisioning/models.yaml, which
+                # listed (form_factor: laptop) in intune/models.yaml, which
                 # the maintainModelRegistry stage keeps current from Intune. That
                 # override file is the only thing read here.
                 def _is_model_identifier(m):
@@ -4297,7 +4294,7 @@ stages:
                     return bool(sep) and a.isdigit() and b.isdigit()
 
                 def _laptop_model_ids():
-                    path = "provisioning/models.yaml"
+                    path = "intune/models.yaml"
                     ids = set()
                     if not os.path.exists(path):
                         return ids
@@ -4431,8 +4428,8 @@ stages:
                     excl = []
                     yaml_files = glob.glob(f"{root_path}/**/*.yaml", recursive=True)
                     excluded = {
-                        "deployment/manifests/Pooled/Teaching/Apps.yaml",
-                        "deployment/manifests/Pooled/Teaching/Classroom.yaml",
+                        "deployment/manifests/Pooled/Teaching/Software.yaml",
+                        "deployment/manifests/Pooled/Teaching/Lab.yaml",
                     }
                     for fp in yaml_files:
                         normalized_path = fp.replace("\\", "/")
@@ -4512,7 +4509,7 @@ stages:
                             "runAsAccount": "system",
                             "blockExecutionNotifications": True,
                             "scriptContent": script_b64,
-                            "description": "Managed by Munki DevOps repo",
+                            "description": "Managed by gitops",
                             "executionFrequency": "P1D",
                             "retryCount": 3,
                         }
@@ -4532,7 +4529,7 @@ stages:
                             "runAsAccount": "system",
                             "blockExecutionNotifications": True,
                             "scriptContent": script_b64,
-                            "description": "Managed by Munki DevOps repo",
+                            "description": "Managed by gitops",
                         }
                         url = f"{GRAPH_BETA}/deviceManagement/deviceShellScripts/{script_id}"
                         resp = requests.patch(url, headers=self._headers(), json=body)
@@ -4790,7 +4787,7 @@ stages:
                         if display in managed_names:
                             continue
                         if display in PROVISIONING_ALLOWLIST:
-                            logging.info(f"Skipping provisioning-owned shell script '{display}' (managed by munki-bootstrap-mgmt.yml).")
+                            logging.info(f"Skipping provisioning-owned shell script '{display}' (managed by the bootstrap pipeline).")
                             continue
                         sid = existing[display]["id"]
                         logging.info(f"Shell script '{display}' is unmanaged (not in scripts/ or allowlist) => deleting.")
