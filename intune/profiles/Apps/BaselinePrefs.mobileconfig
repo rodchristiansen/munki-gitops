@@ -10,9 +10,9 @@
     <string>Production</string>
   </array>
   <key>PayloadDisplayName</key>
-  <string>GlobalPrefs</string>
+  <string>BaselinePrefs</string>
   <key>PayloadIdentifier</key>
-  <string>com.example.gitops.GlobalPrefs</string>
+  <string>com.example.gitops.BaselinePrefs</string>
   <key>PayloadType</key>
   <string>Configuration</string>
   <key>PayloadUUID</key>
@@ -27,7 +27,7 @@
       <key>PayloadDisplayName</key>
       <string>Global preferences</string>
       <key>PayloadIdentifier</key>
-      <string>com.example.gitops.GlobalPrefs.payload</string>
+      <string>com.example.gitops.BaselinePrefs.payload</string>
       <key>PayloadType</key>
       <string>com.apple.SoftwareUpdate</string>
       <key>PayloadUUID</key>

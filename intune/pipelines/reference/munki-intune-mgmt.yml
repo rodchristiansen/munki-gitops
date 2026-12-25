@@ -75,7 +75,7 @@ parameters:
   type: string
   default: ' '
 - name: targetManifest
-  displayName: 'Targeted manifest path (e.g. Assigned/Staff/IT)'
+  displayName: 'Targeted manifest path (e.g. Issued/Office/Systems)'
   type: string
   default: ' '
 - name: failOnLintError
@@ -527,7 +527,7 @@ stages:
                 targetedMode=true
               
                 if [ -n "$targetManifest" ]; then
-                  # Direct manifest path provided (e.g. Assigned/Staff/IT or Assigned/Staff/IT.yaml)
+                  # Direct manifest path provided (e.g. Issued/Office/Systems or Issued/Office/Systems.yaml)
                   cleanManifest="$(echo "$targetManifest" | sed 's/\.ya\?ml$//')"
                   changedManifestPaths="deployment/manifests/${cleanManifest}.yaml"
                   echo "Targeted manifest: $changedManifestPaths"
@@ -1537,7 +1537,7 @@ stages:
                      reads computers.csv for hierarchy mapping and queries Graph API
                      for fresh object_ids (bypasses stale intune.csv).
 
-                Platform filter: Macintosh only (Munki is macOS)
+                Platform filter: macOS only (Munki is macOS)
                 """
                 import os
                 import csv
@@ -1556,10 +1556,10 @@ stages:
                 COMPUTERS_CSV = "deployment/enroll/computers.csv"
 
                 # Platform filter for this pipeline (Munki = macOS only)
-                PLATFORM_FILTER = "Macintosh"
+                PLATFORM_FILTER = "macOS"
 
                 # Top-level usage roots that map to device hierarchy groups
-                USAGE_ROOTS = {"Assigned", "Shared"}
+                USAGE_ROOTS = {"Issued", "Pooled"}
 
                 # Intune's own operatingSystem value for this pipeline's platform. Distinct from
                 # PLATFORM_FILTER above, which matches intune.csv's inventory-supplied column:
@@ -1576,7 +1576,7 @@ stages:
                 # machines. If any input looks degraded we abort the entire run before performing a
                 # single write, and exit non-zero so the pipeline goes red. Refusing to act on bad
                 # data is safe; acting on it is not; quietly skipping part of the work is neither.
-                MIN_INVENTORY_ROWS = 500          # intune.csv floor; the real file carries ~1500
+                MIN_INVENTORY_ROWS = 500          # intune.csv floor; set well below the real row count
                 MIN_PLATFORM_DEVICES = 100        # floor for this platform's live Graph objects
                 MIN_GROUP_RESOLUTION_RATIO = 0.95  # per-group serial -> Entra object resolution
                 MIN_NONBLANK_RATIO = 0.95          # rows carrying a usable serial / usage value
@@ -1669,11 +1669,11 @@ stages:
                         return gid
 
                     def list_managed_group_names(self):
-                        """Return the set of existing 'Devices-' group displayNames in one
+                        """Return the set of existing 'Endpoints-' group displayNames in one
                         paged sweep, so the placeholder pass creates only the missing groups
                         instead of a find_group call per manifest node."""
                         names = set()
-                        url = (f"{GRAPH_BASE}/groups?$filter=startswith(displayName,'Devices-')"
+                        url = (f"{GRAPH_BASE}/groups?$filter=startswith(displayName,'Endpoints-')"
                                "&$select=displayName&$top=999")
                         while url:
                             r = _graph_call("get", url, headers=self._headers())
@@ -1895,7 +1895,7 @@ stages:
                 def device_row_to_group_name(row):
                     """
                     Convert a computers.csv row to its Entra group name.
-                    Uses usage/catalog/area/location fields -> Devices-{usage}-{catalog}-{area}-{location}
+                    Uses usage/catalog/area/location fields -> Endpoints-{usage}-{catalog}-{area}-{location}
                     Drops empty trailing segments.
                     """
                     segments = []
@@ -1909,13 +1909,13 @@ stages:
                         return None
                     if segments[0] not in USAGE_ROOTS:
                         return None
-                    return "Devices-" + "-".join(segments)
+                    return "Endpoints-" + "-".join(segments)
 
 
                 def build_waterfall_groups(row):
                     """
                     Build the full waterfall group hierarchy for a device, matching enrollment-intune.
-                    Returns list: ["Devices-All", "Devices-{usage}", ..., "Devices-{usage}-{catalog}-{area}-{location}"]
+                    Returns list: ["Endpoints-All", "Endpoints-{usage}", ..., "Endpoints-{usage}-{catalog}-{area}-{location}"]
                     """
                     usage = row.get("usage", "").strip().replace(" ", "")
                     catalog = row.get("catalog", "").strip().replace(" ", "")
@@ -1925,13 +1925,13 @@ stages:
                     if not usage or usage not in USAGE_ROOTS:
                         return []
 
-                    groups = ["Devices-All", f"Devices-{usage}"]
+                    groups = ["Endpoints-All", f"Endpoints-{usage}"]
                     if catalog:
-                        groups.append(f"Devices-{usage}-{catalog}")
+                        groups.append(f"Endpoints-{usage}-{catalog}")
                     if catalog and area:
-                        groups.append(f"Devices-{usage}-{catalog}-{area}")
+                        groups.append(f"Endpoints-{usage}-{catalog}-{area}")
                     if catalog and area and location:
-                        groups.append(f"Devices-{usage}-{catalog}-{area}-{location}")
+                        groups.append(f"Endpoints-{usage}-{catalog}-{area}-{location}")
 
                     return groups
 
@@ -1939,7 +1939,7 @@ stages:
                 def parse_manifest_path_to_group(manifest_path):
                     """
                     Convert a manifest file path to its Entra group name.
-                    e.g. deployment/manifests/Assigned/Staff/IT.yaml -> Devices-Assigned-Staff-IT
+                    e.g. deployment/manifests/Issued/Office/Systems.yaml -> Endpoints-Issued-Office-Systems
                     Returns None if the manifest doesn't map to a device-hierarchy group.
                     """
                     path = manifest_path.replace("\\", "/")
@@ -1957,26 +1957,26 @@ stages:
                     if segments[0] not in USAGE_ROOTS:
                         return None
 
-                    # Faculty Instructors don't use location in manifest paths
+                    # Academic Lecturers don't use location in manifest paths
                     # (4th segment is device hostname, not location — matches preflight logic).
                     # Map to area-level group instead.
-                    if len(segments) == 4 and segments[1] == "Faculty" and segments[2] in ("Instructor", "Laptop"):
+                    if len(segments) == 4 and segments[1] == "Academic" and segments[2] in ("Lecturer", "Loaner"):
                         segments = segments[:3]
 
                     # Cap at 4 segments (usage/catalog/area/location) - skip device-level
                     if len(segments) > 4:
                         segments = segments[:4]
 
-                    return "Devices-" + "-".join(segments)
+                    return "Endpoints-" + "-".join(segments)
 
 
                 def group_name_to_filter(group_name):
                     """
                     Convert a group name to intune.csv filter criteria.
-                    Devices-Assigned-Staff-IT -> {usage: Assigned, catalog: Staff, area: IT}
+                    Endpoints-Issued-Office-Systems -> {usage: Issued, catalog: Office, area: Systems}
                     """
                     parts = group_name.split("-")
-                    if len(parts) < 2 or parts[0] != "Devices":
+                    if len(parts) < 2 or parts[0] != "Endpoints":
                         return None
 
                     criteria = {}
@@ -1993,9 +1993,8 @@ stages:
                     """True for every Snipe-IT status that means the device is deployed.
 
                     The status label is not just "Active": the asset register also carries
-                    "Active (Legacy)", "Active (Buyouts)" and "Active (Lease End)" for
-                    machines that are in daily use but bought or leased under a different
-                    arrangement. Matching "Active" exactly treated all of them as retired
+                    qualified labels such as "Active (Example)" for machines that are in
+                    daily use but tracked under a different arrangement. Matching "Active" exactly treated all of them as retired
                     and dropped them from every desired set, which planned their removal
                     from every group they belong to -- taking their policy with them.
                     Retired/Donated/Recycled/Missing/Stolen/Damaged/Returned stay excluded.
@@ -2297,8 +2296,8 @@ stages:
                         #
                         # Devices in inventory that Intune has never seen are excluded: they are simply
                         # not enrolled, cannot be group members, and are a permanent feature of the
-                        # estate. Counting them made this check fire constantly on healthy data (79.7%
-                        # on the real tenant) while telling us nothing about Graph health.
+                        # estate. Counting them made this check fire constantly on healthy data (most
+                        # runs) while telling us nothing about Graph health.
                         enrolled = getattr(graph, "enrolled_serials", None)
                         expected_serials = matched_serials & enrolled if enrolled else matched_serials
                         expected_count = len(expected_serials)
@@ -2313,7 +2312,7 @@ stages:
 
                         to_add = desired_ids - current_ids
                         to_remove = current_ids - desired_ids
-                        # Only ever touch our own platform. Devices-Shared and Devices-Assigned are mixed
+                        # Only ever touch our own platform. Endpoints-Pooled and Endpoints-Issued are mixed
                         # Windows/Mac groups; the other platform's pipeline owns its members.
                         to_remove = to_remove & all_known_oids
 
@@ -2400,8 +2399,8 @@ stages:
                 # relaxed for them and their removals don't count toward the systemic whole-run guard.
                 # This is what lets the scheduled reconcile run unattended through lease-end batches.
                 HIGH_CHURN_GROUPS = {
-                    "Devices-Shared-Provisioning",
-                    "Devices-Shared-Provisioning-Unallocated",
+                    "Endpoints-Pooled-Intake",
+                    "Endpoints-Pooled-Intake-Unplaced",
                 }
                 # Per-run SCOPED override: names listed in ALLOW_SHRINK_GROUPS bypass the per-group
                 # shrink guard for THIS run only -- without disabling it for the rest of the estate the
@@ -2418,9 +2417,9 @@ stages:
 
 
                 def _assignment_hierarchy_group_names():
-                    """Every Entra group an Assigned/** or Shared/** manifest can be a target
+                    """Every Entra group an Issued/** or Pooled/** manifest can be a target
                     for, derived exactly as the assignment stage derives it (root in
-                    USAGE_ROOTS, Faculty Instructor/Laptop maps to its area, capped at 4
+                    USAGE_ROOTS, Academic Lecturer/Loaner maps to its area, capped at 4
                     segments). Deliberately applies NO skip filter, so this set is a superset
                     of what the assignment stage resolves -- the placeholder pass must cover
                     every group assignment can look up, or assignment still aborts."""
@@ -2439,11 +2438,11 @@ stages:
                         segments = p.split("/")
                         if not segments or segments[0] not in USAGE_ROOTS:
                             continue
-                        if len(segments) == 4 and segments[1] == "Faculty" and segments[2] in ("Instructor", "Laptop"):
+                        if len(segments) == 4 and segments[1] == "Academic" and segments[2] in ("Lecturer", "Loaner"):
                             segments = segments[:3]
                         if len(segments) > 4:
                             segments = segments[:4]
-                        names.add("Devices-" + "-".join(segments))
+                        names.add("Endpoints-" + "-".join(segments))
                     return names
 
 
@@ -2458,7 +2457,7 @@ stages:
                     try:
                         desired = _assignment_hierarchy_group_names()
                         if not desired:
-                            log.info("Placeholder pass: no Assigned/Shared manifest groups derived; skipping.")
+                            log.info("Placeholder pass: no Issued/Pooled manifest groups derived; skipping.")
                             return
                         existing = graph.list_managed_group_names()
                         missing = sorted(n for n in desired if n not in existing)
@@ -2549,7 +2548,7 @@ stages:
                 GRAPH_BETA = "https://graph.microsoft.com/beta"
                 COMPUTERS_CSV = "deployment/enroll/computers.csv"
                 MAX_SYNC = 200
-                USAGE_ROOTS = {"Assigned", "Shared"}
+                USAGE_ROOTS = {"Issued", "Pooled"}
 
                 def fetch_managed_device_ids(token, serials_set):
                     headers = {"Authorization": f"Bearer {token}"}
@@ -2608,7 +2607,7 @@ stages:
                         devices = list(csv.DictReader(f))
                     if changed == "__ALL__":
                         serials = [d["serial"].strip().upper() for d in devices
-                                   if d.get("platform") == "Macintosh"
+                                   if d.get("platform") == "macOS"
                                    and d.get("status") == "Active"
                                    and d.get("usage") in USAGE_ROOTS]
                         log.info("Full run: %d candidate devices (capping at %d)", len(serials), MAX_SYNC)
@@ -2622,7 +2621,7 @@ stages:
                             criteria.append(parts)
                     serials = set()
                     for dev in devices:
-                        if dev.get("platform") != "Macintosh" or dev.get("status") != "Active":
+                        if dev.get("platform") != "macOS" or dev.get("status") != "Active":
                             continue
                         usage = dev.get("usage", "").strip()
                         catalog = dev.get("catalog", "").strip()
@@ -2638,10 +2637,10 @@ stages:
                 PROFILES_YAML = "provisioning/profiles.yaml"
 
                 def load_critical_profiles_by_section():
-                    """Parse provisioning/profiles.yaml -> {'All':set,'Assigned':set,'Shared':set}
+                    """Parse provisioning/profiles.yaml -> {'All':set,'Issued':set,'Pooled':set}
                     of Intune display names (last dot-component of each PayloadIdentifier).
                     Hand-parsed to avoid a PyYAML dependency in this step."""
-                    sections = {"All": set(), "Assigned": set(), "Shared": set()}
+                    sections = {"All": set(), "Issued": set(), "Pooled": set()}
                     cur = None
                     if not os.path.exists(PROFILES_YAML):
                         log.warning("profiles.yaml not found at %s; drift sweep disabled.", PROFILES_YAML)
@@ -2668,7 +2667,7 @@ stages:
                           -- swept wholesale, since a fresh device sits at notApplicable across
                           MANY profiles, not just profiles.yaml ones (e.g. XCredsPrefs); and
                       (b) any older device where an expected profiles.yaml profile (All always;
-                          Assigned/Shared by computers.csv usage) is notApplicable -- catches a
+                          Issued/Pooled by computers.csv usage) is notApplicable -- catches a
                           new critical assignment landing on the existing fleet.
                     Bounded by MAX_SYNC."""
                     from datetime import datetime, timedelta, timezone
@@ -2679,7 +2678,7 @@ stages:
                     try:
                         with open(COMPUTERS_CSV) as f:
                             for d in csv.DictReader(f):
-                                if d.get("platform") == "Macintosh" and d.get("status") == "Active":
+                                if d.get("platform") == "macOS" and d.get("status") == "Active":
                                     usage_by_serial[d.get("serial", "").strip().upper()] = d.get("usage", "").strip()
                     except FileNotFoundError:
                         log.warning("computers.csv missing; drift uses All-section profiles only.")
@@ -2711,10 +2710,10 @@ stages:
                         # (b) older device: only sweep if an expected critical profile is stuck.
                         usage = usage_by_serial.get(serial, "")
                         expected = set(crit["All"])
-                        if usage == "Assigned":
-                            expected |= crit["Assigned"]
-                        elif usage == "Shared":
-                            expected |= crit["Shared"]
+                        if usage == "Issued":
+                            expected |= crit["Issued"]
+                        elif usage == "Pooled":
+                            expected |= crit["Pooled"]
                         if not expected:
                             continue
                         r = requests.get(
@@ -3065,8 +3064,8 @@ stages:
                         r.raise_for_status()
                         data = r.json().get("value", [])
                         if not data:
-                            if group_name == "Devices-ManagementPrefs":
-                                fallback = "Devices-All"
+                            if group_name == "Endpoints-ManagementPrefs":
+                                fallback = "Endpoints-All"
                                 logging.warning(f"Group '{group_name}' not found; falling back to '{fallback}'.")
                                 return self.get_group_id(fallback)
                             else:
@@ -3171,14 +3170,14 @@ stages:
                     Entra group name, or None if the manifest doesn't map to a group."""
                     bits = short_path.split("/")
                     base_no_ext = bits[-1].replace(".yaml", "").replace(".yml", "")
-                    if bits[0].replace(".yaml", "").replace(".yml", "") not in {"Assigned", "Shared"}:
+                    if bits[0].replace(".yaml", "").replace(".yml", "") not in {"Issued", "Pooled"}:
                         return None
                     path_segs = bits[:-1] + [base_no_ext]
                     if len(path_segs) > 4:
-                        return "Devices-" + "-".join(path_segs[:4])
-                    if len(path_segs) == 4 and path_segs[1] == "Faculty" and path_segs[2] in ("Instructor", "Laptop"):
-                        return "Devices-" + "-".join(path_segs[:3])
-                    return "Devices-" + "-".join(path_segs)
+                        return "Endpoints-" + "-".join(path_segs[:4])
+                    if len(path_segs) == 4 and path_segs[1] == "Academic" and path_segs[2] in ("Lecturer", "Loaner"):
+                        return "Endpoints-" + "-".join(path_segs[:3])
+                    return "Endpoints-" + "-".join(path_segs)
 
                 def load_manifest_assignments(root_path):
                     """Return (assignments, exclusions), each a list of
@@ -3189,14 +3188,14 @@ stages:
                         wants gone). These are honoured as exclusionGroupAssignmentTarget
                         on the manifest's own group when the profile is inherited from an
                         ancestor group -- the native way a child manifest opts out of a
-                        parent's profile (e.g. Library opting out of CurriculumBrowsersHomepage).
+                        parent's profile (e.g. Admissions opting out of TeachingBrowsersHomepage).
                     """
                     out = []
                     excl = []
                     yaml_files = glob.glob(f"{root_path}/**/*.yaml", recursive=True)
                     excluded = {
-                        "deployment/manifests/Shared/Curriculum/Apps.yaml",
-                        "deployment/manifests/Shared/Curriculum/Classroom.yaml",
+                        "deployment/manifests/Pooled/Teaching/Apps.yaml",
+                        "deployment/manifests/Pooled/Teaching/Classroom.yaml",
                     }
                     for fp in yaml_files:
                         normalized_path = fp.replace("\\", "/")
@@ -3248,8 +3247,8 @@ stages:
                     Return the set of profile display names (last dot-separated
                     component of each identifier) that munki-bootstrap-mgmt.yml
                     manages and this pipeline must never touch with its group assignment logic.
-                    Source of truth: provisioning/profiles.yaml -- the All, Assigned
-                    and Shared sections. munki-bootstrap-mgmt.yml applies the Intune assignments for
+                    Source of truth: provisioning/profiles.yaml -- the All, Issued
+                    and Pooled sections. munki-bootstrap-mgmt.yml applies the Intune assignments for
                     these (All Devices, optionally with an enrollmentProfileName
                     filter); skipping them here leaves those assignments intact even
                     when the profile is also referenced by a manifest's managed_profiles.
@@ -3261,7 +3260,7 @@ stages:
                         return critical
                     with open(path) as f:
                         data = yaml.safe_load(f) or {}
-                    for section in ("All", "Assigned", "Shared"):
+                    for section in ("All", "Issued", "Pooled"):
                         for identifier in data.get(section) or []:
                             if isinstance(identifier, str) and identifier.strip():
                                 critical.add(identifier.strip().rsplit('.', 1)[-1])
@@ -3288,8 +3287,8 @@ stages:
                         if rel.startswith("deployment/manifests/"):
                             rel = rel[len("deployment/manifests/"):]
                         bits = rel.replace(".yaml", "").replace(".yml", "").split("/")
-                        # Walk leaf + ancestors so e.g. Assigned/Staff/IT.yaml expands to
-                        # Devices-Assigned, Devices-Assigned-Staff, Devices-Assigned-Staff-IT.
+                        # Walk leaf + ancestors so e.g. Issued/Office/Systems.yaml expands to
+                        # Endpoints-Issued, Endpoints-Issued-Office, Endpoints-Issued-Office-Systems.
                         for i in range(1, len(bits) + 1):
                             ancestor = "/".join(bits[:i]) + ".yaml"
                             g = manifest_path_to_group(ancestor)
@@ -3307,14 +3306,14 @@ stages:
                 # machines quietly falling out of policy.
                 # Floor on how many profiles the manifests must assign. load_manifest_assignments
                 # fails atomically -- a bad tree or a raised exception yields ~0 desired, never a
-                # healthy-looking subset -- so a floor comfortably below the real baseline (126
-                # assigned macOS profiles as of 2026-07-23) but well above "collapsed" catches the
-                # real failure mode. There is deliberately NO clear-ratio guard: measured against
-                # live Intune, a healthy run clears 37% of existing macOS configs (68/185, Cimian
-                # 29%), because Intune holds many profiles no manifest assigns (portal-created,
-                # stale, intentionally-unassigned). "existing minus desired" is dominated by those,
-                # so a ratio on it fires constantly on healthy data while saying nothing about a
-                # collapse. The desired floor is the signal; the ratio was noise.
+                # healthy-looking subset -- so a floor comfortably below the real baseline (well over
+                # a hundred assigned macOS profiles) but well above "collapsed" catches the real
+                # failure mode. A clear-ratio guard was tried and removed on purpose. On a healthy
+                # run roughly a third of the macOS configs in the tenant are ones no manifest
+                # assigns (made in the portal, stale, or left unassigned on purpose), and the
+                # Windows side is similar. Those dominate "existing minus desired", so a ratio
+                # built on it trips on healthy data and says nothing about a collapse. The floor
+                # on desired is the check that works.
                 MIN_DESIRED_PROFILES = 20
                 ALLOW_LARGE_UNASSIGN = os.getenv("ALLOW_LARGE_UNASSIGN", "").lower() in ("1", "true", "yes")
 
@@ -3364,7 +3363,7 @@ stages:
                     # this group must not have it". When the profile is assigned to an
                     # ancestor group, that intent maps exactly to an exclusionGroupAssignmentTarget
                     # on this manifest's own group. Group names mirror the manifest tree
-                    # ("Devices-Shared-Curriculum-ExampleArea" sits under "Devices-Shared-Curriculum"),
+                    # ("Endpoints-Pooled-Teaching-ExampleArea" sits under "Endpoints-Pooled-Teaching"),
                     # so an exclusion is meaningful iff its group is a strict hyphen-descendant
                     # of a group the profile is actually assigned to. Anything else is a no-op
                     # (skip, keeps the plan clean). Conditional uninstalls are hierarchy
@@ -3522,7 +3521,7 @@ stages:
                 GRAPH_BETA = "https://graph.microsoft.com/beta"
                 COMPUTERS_CSV = "deployment/enroll/computers.csv"
                 MAX_SYNC = 200
-                USAGE_ROOTS = {"Assigned", "Shared"}
+                USAGE_ROOTS = {"Issued", "Pooled"}
 
                 def fetch_managed_device_ids(token, serials_set):
                     headers = {"Authorization": f"Bearer {token}"}
@@ -3581,7 +3580,7 @@ stages:
                         devices = list(csv.DictReader(f))
                     if changed == "__ALL__":
                         serials = [d["serial"].strip().upper() for d in devices
-                                   if d.get("platform") == "Macintosh"
+                                   if d.get("platform") == "macOS"
                                    and d.get("status") == "Active"
                                    and d.get("usage") in USAGE_ROOTS]
                         log.info("Full run: %d candidate devices (capping at %d)", len(serials), MAX_SYNC)
@@ -3595,7 +3594,7 @@ stages:
                             criteria.append(parts)
                     serials = set()
                     for dev in devices:
-                        if dev.get("platform") != "Macintosh" or dev.get("status") != "Active":
+                        if dev.get("platform") != "macOS" or dev.get("status") != "Active":
                             continue
                         usage = dev.get("usage", "").strip()
                         catalog = dev.get("catalog", "").strip()
@@ -3753,8 +3752,8 @@ stages:
                         r.raise_for_status()
                         data = r.json().get("value", [])
                         if not data:
-                            if group_name == "Devices-ManagementPrefs":
-                                fallback = "Devices-All"
+                            if group_name == "Endpoints-ManagementPrefs":
+                                fallback = "Endpoints-All"
                                 logging.warning(f"Group '{group_name}' not found; falling back to '{fallback}'.")
                                 return self.get_group_id(fallback)
                             else:
@@ -3829,16 +3828,16 @@ stages:
                         else:
                             logging.info(f"macOsVppApp {app_id} => assigned to {len(group_ids)} group(s).")
                 
-                USAGE_ROOTS = {"Assigned", "Shared"}
+                USAGE_ROOTS = {"Issued", "Pooled"}
 
                 # Top-level manifest → Entra device group. Three tiers:
-                #   ManagedApps.yaml → Devices-All       (apps every device gets)
-                #   Assigned.yaml    → Devices-Assigned  (1:1 staff/faculty devices)
-                #   Shared.yaml      → Devices-Shared    (multi-user / classroom devices)
+                #   ManagedApps.yaml → Endpoints-All       (apps every device gets)
+                #   Issued.yaml    → Endpoints-Issued  (1:1 staff/faculty devices)
+                #   Pooled.yaml      → Endpoints-Pooled    (multi-user / classroom devices)
                 ROOT_MANIFEST_GROUPS = {
-                    "ManagedApps.yaml": "Devices-All",
-                    "Assigned.yaml": "Devices-Assigned",
-                    "Shared.yaml": "Devices-Shared",
+                    "ManagedApps.yaml": "Endpoints-All",
+                    "Issued.yaml": "Endpoints-Issued",
+                    "Pooled.yaml": "Endpoints-Pooled",
                 }
 
                 def load_manifests(root_path):
@@ -3846,8 +3845,8 @@ stages:
 
                     Pass 1 reads each top-level root manifest and routes its managed_apps to the
                     matching parent Entra group (see ROOT_MANIFEST_GROUPS).
-                    Pass 2 reads leaf manifests under Assigned/ and Shared/ and assigns their
-                    managed_apps to the matching Devices-<Usage>-<...> leaf group.
+                    Pass 2 reads leaf manifests under Issued/ and Pooled/ and assigns their
+                    managed_apps to the matching Endpoints-<Usage>-<...> leaf group.
 
                     Returns (results, exclusions) where exclusions is a list of
                     (app_name, group_name) from each manifest's top-level managed_uninstalls
@@ -3898,12 +3897,12 @@ stages:
                         if len(bits) > 4:
                             continue
 
-                        # Faculty Instructors don't use location in manifest paths
+                        # Academic Lecturers don't use location in manifest paths
                         # (4th segment is device hostname, not location).
-                        if len(bits) == 4 and bits[1] == "Faculty" and bits[2] in ("Instructor", "Laptop"):
-                            group_name = "Devices-" + "-".join(bits[:3])
+                        if len(bits) == 4 and bits[1] == "Academic" and bits[2] in ("Lecturer", "Loaner"):
+                            group_name = "Endpoints-" + "-".join(bits[:3])
                         else:
-                            group_name = "Devices-" + "-".join(bits[:-1] + [base_no_ext])
+                            group_name = "Endpoints-" + "-".join(bits[:-1] + [base_no_ext])
 
                         try:
                             with open(fp, "r") as f:
@@ -4043,7 +4042,7 @@ stages:
                 GRAPH_BETA = "https://graph.microsoft.com/beta"
                 COMPUTERS_CSV = "deployment/enroll/computers.csv"
                 MAX_SYNC = 200
-                USAGE_ROOTS = {"Assigned", "Shared"}
+                USAGE_ROOTS = {"Issued", "Pooled"}
 
                 def fetch_managed_device_ids(token, serials_set):
                     headers = {"Authorization": f"Bearer {token}"}
@@ -4102,7 +4101,7 @@ stages:
                         devices = list(csv.DictReader(f))
                     if changed == "__ALL__":
                         serials = [d["serial"].strip().upper() for d in devices
-                                   if d.get("platform") == "Macintosh"
+                                   if d.get("platform") == "macOS"
                                    and d.get("status") == "Active"
                                    and d.get("usage") in USAGE_ROOTS]
                         log.info("Full run: %d candidate devices (capping at %d)", len(serials), MAX_SYNC)
@@ -4116,7 +4115,7 @@ stages:
                             criteria.append(parts)
                     serials = set()
                     for dev in devices:
-                        if dev.get("platform") != "Macintosh" or dev.get("status") != "Active":
+                        if dev.get("platform") != "macOS" or dev.get("status") != "Active":
                             continue
                         usage = dev.get("usage", "").strip()
                         catalog = dev.get("catalog", "").strip()
@@ -4199,7 +4198,7 @@ stages:
                 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
                 GRAPH_BETA = "https://graph.microsoft.com/beta"
 
-                # Provisioning shell scripts owned by munki-bootstrap-mgmt.yml. The reconcile
+                # Enrolment-time shell scripts owned by munki-bootstrap-mgmt.yml. The reconcile
                 # below must never delete or clobber these, even though they live in Intune
                 # as deviceShellScripts alongside the ones this pipeline manages.
                 PROVISIONING_ALLOWLIST = {"BootstrapMate Installer", "InstallCompanyPortal"}
@@ -4409,14 +4408,14 @@ stages:
                     group name, or None if the manifest doesn't map to a group."""
                     bits = short_path.split("/")
                     base_no_ext = bits[-1].replace(".yaml", "").replace(".yml", "")
-                    if bits[0].replace(".yaml", "").replace(".yml", "") not in {"Assigned", "Shared"}:
+                    if bits[0].replace(".yaml", "").replace(".yml", "") not in {"Issued", "Pooled"}:
                         return None
                     path_segs = bits[:-1] + [base_no_ext]
                     if len(path_segs) > 4:
-                        return "Devices-" + "-".join(path_segs[:4])
-                    if len(path_segs) == 4 and path_segs[1] == "Faculty" and path_segs[2] in ("Instructor", "Laptop"):
-                        return "Devices-" + "-".join(path_segs[:3])
-                    return "Devices-" + "-".join(path_segs)
+                        return "Endpoints-" + "-".join(path_segs[:4])
+                    if len(path_segs) == 4 and path_segs[1] == "Academic" and path_segs[2] in ("Lecturer", "Loaner"):
+                        return "Endpoints-" + "-".join(path_segs[:3])
+                    return "Endpoints-" + "-".join(path_segs)
 
                 def load_manifest_assignments(root_path):
                     """Return (assignments, exclusions), each a list of
@@ -4432,8 +4431,8 @@ stages:
                     excl = []
                     yaml_files = glob.glob(f"{root_path}/**/*.yaml", recursive=True)
                     excluded = {
-                        "deployment/manifests/Shared/Curriculum/Apps.yaml",
-                        "deployment/manifests/Shared/Curriculum/Classroom.yaml",
+                        "deployment/manifests/Pooled/Teaching/Apps.yaml",
+                        "deployment/manifests/Pooled/Teaching/Classroom.yaml",
                     }
                     for fp in yaml_files:
                         normalized_path = fp.replace("\\", "/")

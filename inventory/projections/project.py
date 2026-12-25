@@ -39,7 +39,7 @@ COLUMNS: dict[str, list[str]] = {
 # Targets that only care about one platform. Omit a target here to send it
 # every row regardless of platform.
 PLATFORM: dict[str, str] = {
-    "munki": "Macintosh",
+    "munki": "macOS",
     "cimian": "Windows",
 }
 

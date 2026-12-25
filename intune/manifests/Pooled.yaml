@@ -1,4 +1,4 @@
-# Every multi-user / lab device. Maps to Devices-Shared.
+# Every multi-user / lab device. Maps to Endpoints-Pooled.
 catalogs:
 - Production
 
@@ -23,8 +23,8 @@ managed_apps:
 - Keynote
 
 managed_profiles:
-- GlobalPrefs
-- SharedSoftwareUpdate
+- BaselinePrefs
+- PooledUpdateDeferral
 
 managed_scripts:
 - ClearSoftwareCaches

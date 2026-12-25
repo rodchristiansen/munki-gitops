@@ -103,7 +103,7 @@ are one hierarchy. At enrollment they become five nested Entra groups. Munki
 manifests live in a directory tree built from the same columns. So:
 
 ```
-manifests/Assigned/Staff/IT.yaml   <->   Devices-Assigned-Staff-IT
+manifests/Issued/Office/Systems.yaml   <->   Endpoints-Issued-Office-Systems
 ```
 
 A manifest path and a group name are the same address written twice, and both

@@ -1,4 +1,4 @@
-# Every 1:1 device. Maps to Devices-Assigned.
+# Every 1:1 device. Maps to Endpoints-Issued.
 #
 # The first four keys are Munki's and Munki acts on them. The last three are
 # read only by this kit's pipeline and ignored by the client, which is what
@@ -23,8 +23,8 @@ managed_apps:
 - Pages
 
 managed_profiles:
-- GlobalPrefs
-- AssignedSoftwareUpdate
+- BaselinePrefs
+- IssuedUpdateDeferral
 
 managed_scripts:
 - RemediateAgentOwnership

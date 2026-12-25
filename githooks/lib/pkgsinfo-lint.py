@@ -97,7 +97,7 @@ DEPRECATED_INSTALLER_TYPES: set[str] = {
 # Valid catalog names (from Munki/CLAUDE.md and real pkgsinfo).
 VALID_CATALOGS: set[str] = {
     "Development", "Testing", "Staging", "Production",
-    "Kiosk", "Curriculum", "Personal",
+    "Signage", "Teaching", "Personal",
 }
 
 # Valid supported_architectures in Munki — distinct from Cimian's (no "x64").

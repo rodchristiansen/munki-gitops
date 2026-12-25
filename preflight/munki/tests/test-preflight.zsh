@@ -120,19 +120,19 @@ REPO_URL="$CLOUD_REPO_URL"
 # Inventory: columns are found by name, whatever order the projection uses.
 cat > "$FAKE_STATE/csv" <<'CSV'
 serial,catalog,area,location,asset,usage,status,allocation,username,platform,hostname,fleet
-OTHER0001,Staff,IT,B1101,A-1,Assigned,Active,Someone Else,se@example.org,Macintosh,SOMEONE,
-SAMPLEMAC001,Staff,IT,B1101,A-2,Assigned,Active,Alex Rivera,arivera@example.org,Macintosh,ALEXRIVERA,
-SAMPLEMAC009,Curriculum,Design,,A-9,Shared,Active,Lab 9,,Macintosh,LAB9,
-SAMPLEMAC010,Staff,IT,B1101,A-10,Assigned,Retired,Old Mac,,Macintosh,OLDMAC,
+OTHER0001,Office,Systems,114,A-1,Issued,Active,Someone Else,se@example.org,macOS,SOMEONE,
+SAMPLEMAC001,Office,Systems,114,A-2,Issued,Active,Alex Rivera,arivera@example.org,macOS,ALEXRIVERA,
+SAMPLEMAC009,Teaching,Science,,A-9,Pooled,Active,Lab 9,,macOS,LAB9,
+SAMPLEMAC010,Office,Systems,114,A-10,Issued,Retired,Old Mac,,macOS,OLDMAC,
 CSV
 print 200 > "$FAKE_STATE/status"
 fetch_inventory_row SAMPLEMAC001 2>/dev/null || fail 'row not found'
-[[ "${ROW[hostname]}" == ALEXRIVERA && "${ROW[area]}" == IT && "${ROW[fleet]}" == "" ]] || fail 'row fields misread'
+[[ "${ROW[hostname]}" == ALEXRIVERA && "${ROW[area]}" == Systems && "${ROW[fleet]}" == "" ]] || fail 'row fields misread'
 [[ "$(cat "$FAKE_STATE/last-url")" == "$CLOUD_REPO_URL/enroll/computers.csv" ]] || fail 'CSV fetched from the wrong source'
-[[ "$(derive_client_identifier)" == "Assigned/Staff/IT/B1101/ALEXRIVERA" ]] || fail 'wrong ClientIdentifier'
+[[ "$(derive_client_identifier)" == "Issued/Office/Systems/114/ALEXRIVERA" ]] || fail 'wrong ClientIdentifier'
 
 fetch_inventory_row SAMPLEMAC009 2>/dev/null
-[[ "$(derive_client_identifier)" == "Shared/Curriculum/Design/LAB9" ]] || fail 'empty location not dropped'
+[[ "$(derive_client_identifier)" == "Pooled/Teaching/Science/LAB9" ]] || fail 'empty location not dropped'
 
 # Inventory is never read from a plain-http mirror.
 REPO_URL="http://m2.test/deployment"
@@ -159,9 +159,9 @@ write_inventory_yaml
 in_list "Returned Lease End" "${RETIRE_STATUSES[@]}" || fail 'multi-word status not matched'
 
 # ClientIdentifier ignores a manifest extension when comparing.
-defaults write "$PREFS" ClientIdentifier "Assigned/Staff/IT/B1101/ALEXRIVERA.yaml"
-set_client_identifier "Assigned/Staff/IT/B1101/ALEXRIVERA" 2>/dev/null
-[[ "$(defaults read "$PREFS" ClientIdentifier)" == "Assigned/Staff/IT/B1101/ALEXRIVERA.yaml" ]] || fail 'rewrote an equivalent ClientIdentifier'
+defaults write "$PREFS" ClientIdentifier "Issued/Office/Systems/114/ALEXRIVERA.yaml"
+set_client_identifier "Issued/Office/Systems/114/ALEXRIVERA" 2>/dev/null
+[[ "$(defaults read "$PREFS" ClientIdentifier)" == "Issued/Office/Systems/114/ALEXRIVERA.yaml" ]] || fail 'rewrote an equivalent ClientIdentifier'
 set_client_identifier "Decommission" 2>/dev/null
 [[ "$(defaults read "$PREFS" ClientIdentifier)" == Decommission ]] || fail 'ClientIdentifier not changed'
 
